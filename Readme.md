@@ -127,6 +127,17 @@ You can enable `LimitOperationAmountMiddleware` to prevent batching attack by se
 
 
 
+## Safe errors
+
+`SafeErrorMiddleware` (`graphql.security.safeErrors.enable`, default `true`) decides which resolver error messages reach the client. Resolvers just return their errors.
+
+- `safe.New("msg")` creates a client-safe sentinel. If it is anywhere in the error chain, the client receives the full text of the outermost error (e.g. `fmt.Errorf("%w for itemID %q", ErrItemNotFound, "x")` reaches the client as `item not found for itemID "x"`).
+- `safe.Expose(err, "msg")` wraps an error you do not own and exposes exactly `msg` to the client, hiding the original text.
+- Any other error with a path is logged once and replaced by `general_error`.
+- Errors without a path (parse/validation errors) are left untouched.
+- `extensions` are never modified.
+- `errors.Is` / `errors.As` keep working on safe errors.
+
 ## Resources
 
 Learn GraphQL: https://graphql.org/learn/

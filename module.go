@@ -27,16 +27,19 @@ type Service interface {
 // Module defines the graphql entry point and binds the graphql command and routes
 type Module struct {
 	enableLimitQueryAmountMiddleware bool
+	enableSafeErrorMiddleware        bool
 }
 
 // Inject executable schema
 func (m *Module) Inject(
 	config *struct {
 		EnableLimitQueryAmountMiddleware bool `inject:"config:graphql.security.limitOperationAmount.enable,optional"`
+		EnableSafeErrorMiddleware        bool `inject:"config:graphql.security.safeErrors.enable,optional"`
 	},
 ) {
 	if config != nil {
 		m.enableLimitQueryAmountMiddleware = config.EnableLimitQueryAmountMiddleware
+		m.enableSafeErrorMiddleware = config.EnableSafeErrorMiddleware
 	}
 }
 
@@ -46,6 +49,12 @@ func (m *Module) Configure(injector *dingo.Injector) {
 
 	if m.enableLimitQueryAmountMiddleware {
 		injector.BindMulti(new(graphql.OperationMiddleware)).ToProvider(LimitOperationAmountMiddleware)
+	}
+
+	if m.enableSafeErrorMiddleware {
+		injector.BindMulti(new(graphql.OperationMiddleware)).ToProvider(func(m *SafeErrorMiddleware) graphql.OperationMiddleware {
+			return m.Handle
+		})
 	}
 
 	web.BindRoutes(injector, new(routes))
@@ -160,6 +169,9 @@ graphql: {
 			enable: bool | *false
 			sameOperationLimit: number | *2
 			totalOperationLimit: number | *10
+		}
+		safeErrors: {
+			enable: bool | *true
 		}
 	}
 }

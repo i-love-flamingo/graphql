@@ -46,6 +46,16 @@ func TestSafeErrorMiddleware_Handle(t *testing.T) {
 			expectedMessage: "voucher_not_applicable",
 		},
 		{
+			name:            "unsafe prefix around verbatim sentinel is part of the client message",
+			err:             &gqlerror.Error{Message: "x", Path: path, Err: fmt.Errorf("db at 10.0.0.1 failed: %w", errItemNotFound)},
+			expectedMessage: "db at 10.0.0.1 failed: item not found",
+		},
+		{
+			name:            "expose around verbatim sentinel returns exposed msg",
+			err:             &gqlerror.Error{Message: "x", Path: path, Err: safe.Expose(fmt.Errorf("ctx: %w", errItemNotFound), "cart_outdated")},
+			expectedMessage: "cart_outdated",
+		},
+		{
 			name:            "unsafe error is sanitized",
 			err:             &gqlerror.Error{Message: "dial tcp 10.0.0.1: refused", Path: path, Err: errors.New("dial tcp 10.0.0.1: refused"), Extensions: map[string]any{"code": "x"}},
 			expectedMessage: graphql.GenericErrorMessage,

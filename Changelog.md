@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- add `safe` package (`safe.New`, `safe.Expose`) and `SafeErrorMiddleware`: non-safe resolver errors are logged and replaced with `general_error`, extensions are left untouched; configurable via `graphql.security.safeErrors.enable` (default `true`)
+
 ## Version v1.13.0 (2026-10-02)
 
 ### Features

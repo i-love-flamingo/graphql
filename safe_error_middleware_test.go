@@ -46,16 +46,6 @@ func TestSafeErrorMiddleware_Handle(t *testing.T) {
 			expectedMessage: "voucher_not_applicable",
 		},
 		{
-			name:            "unsafe prefix around verbatim sentinel is part of the client message",
-			err:             &gqlerror.Error{Message: "x", Path: path, Err: fmt.Errorf("db at 10.0.0.1 failed: %w", errItemNotFound)},
-			expectedMessage: "db at 10.0.0.1 failed: item not found",
-		},
-		{
-			name:            "expose around verbatim sentinel returns exposed msg",
-			err:             &gqlerror.Error{Message: "x", Path: path, Err: safe.Expose(fmt.Errorf("ctx: %w", errItemNotFound), "cart_outdated")},
-			expectedMessage: "cart_outdated",
-		},
-		{
 			name:            "unsafe error is sanitized",
 			err:             &gqlerror.Error{Message: "dial tcp 10.0.0.1: refused", Path: path, Err: errors.New("dial tcp 10.0.0.1: refused"), Extensions: map[string]any{"code": "x"}},
 			expectedMessage: graphql.GenericErrorMessage,
@@ -88,6 +78,53 @@ func TestSafeErrorMiddleware_Handle(t *testing.T) {
 
 			assert.Equal(t, tt.expectedMessage, resp.Errors[0].Message)
 			assert.Equal(t, tt.expectedExt, resp.Errors[0].Extensions)
+		})
+	}
+}
+
+func TestSafeErrorMiddleware_Nesting(t *testing.T) {
+	t.Parallel()
+
+	var (
+		unsafe   = errors.New("dial tcp 10.0.0.1: refused")
+		sentinel = safe.New("item not found")
+		wrap     = func(err error) error { return fmt.Errorf("ctx: %w", err) }
+		expose   = func(err error) error { return safe.Expose(err, "exposed") }
+	)
+
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "unsafe", err: unsafe, want: graphql.GenericErrorMessage},
+		{name: "unsafe(unsafe)", err: wrap(unsafe), want: graphql.GenericErrorMessage},
+		{name: "new", err: sentinel, want: "item not found"},
+		{name: "unsafe(new)", err: wrap(sentinel), want: "ctx: item not found"},
+		{name: "unsafe(unsafe(new))", err: wrap(wrap(sentinel)), want: "ctx: ctx: item not found"},
+		{name: "expose(unsafe)", err: expose(unsafe), want: "exposed"},
+		{name: "unsafe(expose(unsafe))", err: wrap(expose(unsafe)), want: "exposed"},
+		{name: "expose(new)", err: expose(sentinel), want: "exposed"},
+		{name: "expose(unsafe(new))", err: expose(wrap(sentinel)), want: "exposed"},
+		{name: "unsafe(expose(new))", err: wrap(expose(sentinel)), want: "exposed"},
+		{name: "expose(expose(unsafe))", err: safe.Expose(expose(unsafe), "outer"), want: "outer"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			gqlErr := gqlerror.WrapPath(ast.Path{ast.PathName("Commerce_Cart")}, tt.err)
+			m := new(graphql.SafeErrorMiddleware).Inject(flamingo.NullLogger{})
+			next := func(_ context.Context) gql.ResponseHandler {
+				return func(_ context.Context) *gql.Response {
+					return &gql.Response{Errors: gqlerror.List{gqlErr}}
+				}
+			}
+
+			resp := m.Handle(t.Context(), next)(t.Context())
+
+			assert.Equal(t, tt.want, resp.Errors[0].Message)
 		})
 	}
 }

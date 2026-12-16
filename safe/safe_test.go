@@ -9,40 +9,51 @@ import (
 )
 
 func TestNewIsVerbatimSafeError(t *testing.T) {
+	t.Parallel()
+
 	err := safe.New("voucher expired")
 
-	se, ok := err.(safe.Error)
-	if !ok || se.Safe() != "voucher expired" || se.Error() != "voucher expired" {
-		t.Fatalf("unexpected messages %q %q", se.Safe(), se.Error())
+	var se safe.Error
+	if !errors.As(err, &se) || se.Safe() != "voucher expired" || se.Error() != "voucher expired" {
+		t.Fatalf("unexpected error %v", err)
 	}
+
 	if !safe.IsVerbatim(err) {
 		t.Fatal("expected verbatim")
 	}
 }
 
 func TestExposeHidesInternalMessage(t *testing.T) {
+	t.Parallel()
+
 	cause := errors.New("magento 400")
 	err := safe.Expose(cause, "not_applicable")
 
-	se, ok := err.(safe.Error)
-	if !ok || se.Safe() != "not_applicable" || err.Error() != "magento 400" {
-		t.Fatalf("unexpected messages %q %q", se.Safe(), err.Error())
+	var se safe.Error
+	if !errors.As(err, &se) || se.Safe() != "not_applicable" || err.Error() != "magento 400" {
+		t.Fatalf("unexpected error %v", err)
 	}
+
 	if safe.IsVerbatim(err) {
 		t.Fatal("expected not verbatim")
 	}
-	if !errors.Is(err, cause) || errors.Unwrap(err) != cause {
+
+	if !errors.Is(err, cause) || !errors.Is(errors.Unwrap(err), cause) {
 		t.Fatal("unwrap chain broken")
 	}
 }
 
 func TestExposeNil(t *testing.T) {
+	t.Parallel()
+
 	if err := safe.Expose(nil, "x"); err != nil {
 		t.Fatalf("expected nil, got %v", err)
 	}
 }
 
 func TestIsAndAsThroughWrapping(t *testing.T) {
+	t.Parallel()
+
 	sentinel := safe.New("boom")
 	cause := errors.New("db down")
 	exposed := safe.Expose(cause, "oops")
@@ -56,12 +67,15 @@ func TestIsAndAsThroughWrapping(t *testing.T) {
 			t.Fatalf("%s: As failed", name)
 		}
 	}
+
 	if !errors.Is(fmt.Errorf("a: %w", sentinel), sentinel) {
 		t.Fatal("Is sentinel failed")
 	}
+
 	if !errors.Is(fmt.Errorf("a: %w", exposed), cause) {
 		t.Fatal("Is cause failed")
 	}
+
 	if !safe.IsVerbatim(fmt.Errorf("a: %w", sentinel)) || safe.IsVerbatim(fmt.Errorf("a: %w", exposed)) {
 		t.Fatal("verbatim detection through wrapping failed")
 	}

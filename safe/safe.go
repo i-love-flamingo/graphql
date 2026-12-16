@@ -14,7 +14,7 @@ type safeError struct {
 }
 
 func New(msg string) error {
-	return &safeError{err: errors.New(msg), msg: msg, verbatim: true}
+	return &safeError{err: errors.New(msg), msg: msg, verbatim: true} //nolint:err113 // sentinel constructor
 }
 
 func Expose(err error, msg string) error {
